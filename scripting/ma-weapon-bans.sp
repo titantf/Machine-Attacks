@@ -111,12 +111,12 @@ static void CheckClient(int client)
 		}
 		bool wasActive = GetEntPropEnt(client, Prop_Send, "m_hActiveWeapon") == weapon;
 		TF2_RemoveWeaponSlot(client, slot);
-		int stock = g_BanSlot[ban] == slot ? GiveStock(client, ban) : -1;
-		if (stock != -1 && wasActive)
+		int given = g_BanSlot[ban] == slot ? GiveStock(client, ban) : -1;
+		if (given != -1 && wasActive)
 		{
-			SetEntPropEnt(client, Prop_Send, "m_hActiveWeapon", stock);
+			SetEntPropEnt(client, Prop_Send, "m_hActiveWeapon", given);
 		}
-		LogMessage("%L had the %s (%d): taken away, stock %s", client, g_BanName[ban], g_BanId[ban], stock != -1 ? "given" : "not given");
+		LogMessage("%L had the %s (%d): taken away, stock %s", client, g_BanName[ban], g_BanId[ban], given != -1 ? "given" : "not given");
 		PrintToChat(client, "%s The %s is banned here, so you have the stock weapon instead. Type !weaponbans for the list.", CHAT_TAG, g_BanName[ban]);
 		PrintToChat(client, "%s Why: %s", CHAT_TAG, g_BanReason[ban]);
 	}
