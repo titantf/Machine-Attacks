@@ -45,17 +45,15 @@ public void OnPluginStart()
 	RegConsoleCmd("sm_bannedweapons", Command_Bans, "List the weapons banned on Machine Attacks and why");
 	HookEvent("post_inventory_application", Event_Inventory);
 
-	char ids[128], num[12];
+	// One line with names and item ids, in the console and in the SourceMod log, so a server log shows what is banned.
+	char list[1024], one[96];
 	for (int i = 0; i < MA_BAN_COUNT; i++)
 	{
-		IntToString(g_BanId[i], num, sizeof(num));
-		if (i > 0)
-		{
-			StrCat(ids, sizeof(ids), " ");
-		}
-		StrCat(ids, sizeof(ids), num);
+		FormatEx(one, sizeof(one), "%s%s (%d)", i > 0 ? ", " : "", g_BanName[i], g_BanId[i]);
+		StrCat(list, sizeof(list), one);
 	}
-	PrintToServer("[ma-weapon-bans] %s loaded: %d weapons banned (%s)", PLUGIN_VERSION, MA_BAN_COUNT, ids);
+	PrintToServer("[ma-weapon-bans] %s loaded: %d weapons banned: %s", PLUGIN_VERSION, MA_BAN_COUNT, list);
+	LogMessage("%s loaded: %d weapons banned: %s", PLUGIN_VERSION, MA_BAN_COUNT, list);
 
 	// Loaded by a map config while players are already in the game.
 	for (int client = 1; client <= MaxClients; client++)

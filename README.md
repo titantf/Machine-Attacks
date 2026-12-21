@@ -35,7 +35,7 @@ plugin replaces it. The number is the TF2 item index.
   (`game/custom/mvm/map-cfg` in titantf/titan).
 - `sm_weaponbans`, `sm_bannedweapons`: the list as a menu, pick one for the reason. From the server console
   it prints the list.
-- On load it prints `[ma-weapon-bans] <version> loaded: <n> weapons banned (<item indexes>)`. Every weapon it
+- On load it prints `[ma-weapon-bans] <version> loaded: <n> weapons banned: <name> (<item index>), ...` (also in the SourceMod log). Every weapon it
   takes away is logged to the SourceMod log.
 
 ## Releases and updates
