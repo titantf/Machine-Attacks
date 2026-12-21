@@ -1,0 +1,54 @@
+# Machine Attacks
+
+Plugins and settings of titan.tf's Machine Attacks servers (Mann vs. Machine with Machine Attacks
+upgrades). First in here: the weapon ban list ([titantf/titan#1201](https://github.com/titantf/titan/issues/1201)).
+
+## Banned weapons
+
+Some weapons crash the server or other players when their upgrades are stacked. On Machine Attacks maps
+they are taken away when a player gets their loadout, and the class's stock weapon is given instead, with
+a chat line that says why. In game, `!weaponbans` shows the list; titan.tf shows it on the
+[rules page](https://titan.tf/rules#machine-attacks-weapons).
+
+| Weapon | Class | Why |
+|---|---|---|
+| Hitman's Heatmaker (752) | Sniper | With max firing speed and extra bullets per shot, its Focus fires so many shots that everyone else on the server crashes ([Issue-Tracking#85](https://github.com/titantf/Issue-Tracking/issues/85)). |
+| Cow Mangler 5000 (441) | Soldier | Players used its upgrades to crash other players' games on purpose ([Issue-Tracking#41](https://github.com/titantf/Issue-Tracking/issues/41)). |
+| Machina (526) | Sniper | Banned on the old Machine Attacks servers together with the Heatmaker. No crash report is on file, so it stays banned until it is tested. |
+
+These three are every ban the Machine Attacks servers had (the old `blockweapons_ma` plugin, 2023), and this
+plugin replaces it. The number is the TF2 item index.
+
+### Change the list
+
+1. Edit [`weapon-bans.json`](weapon-bans.json): item index, name, class, slot, the reason players read, a link
+   to the report, and the stock weapon given instead.
+2. Run `python3 tools/gen_include.py` and commit both files. CI fails when the include does not match the JSON.
+3. Push to `main`. The release goes up within minutes and titan's game servers install it at their next map
+   change (below). titan.tf reads `weapon-bans.json` from `main`, so the site follows by itself.
+
+## Plugin
+
+`scripting/ma-weapon-bans.sp`, SourceMod 1.12, no extensions besides the stock TF2 and SDKTools ones.
+
+- Loaded by titan's Machine Attacks map configs from `plugins/disabled/`, unloaded on every other map
+  (`game/custom/mvm/map-cfg` in titantf/titan).
+- `sm_weaponbans`, `sm_bannedweapons`: the list as a menu, pick one for the reason. From the server console
+  it prints the list.
+- On load it prints `[ma-weapon-bans] <version> loaded: <n> weapons banned (<item indexes>)`. Every weapon it
+  takes away is logged to the SourceMod log.
+
+## Releases and updates
+
+Each push to `main` builds with the shared titan workflow (`titantf/.github` `sourcemod-plugin.yml`): a release
+`v1.0.<run>` with the `.smx`, a zip, `weapon-bans.json` and a signed `manifest.json`, and the `plugins-stable`
+channel moves to it. titan's servers follow that channel with `plugin-pull` (`Machine-Attacks stable` in their
+sources file) and swap the plugin in at the next map change, after a warning in chat. See
+[PLUGIN-UPDATES.md](https://github.com/titantf/titan/blob/main/game/server/PLUGIN-UPDATES.md).
+
+Rollback: set the repository variable `PLUGINS_STABLE_HOLD=true`, then run the Build workflow by hand with
+`promote: <older tag>`.
+
+## License
+
+GPL-3.0, like SourceMod.

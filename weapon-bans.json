@@ -1,0 +1,32 @@
+{
+	"$comment": "Weapons banned on Machine Attacks maps. tools/gen_include.py turns this into scripting/include/ma_weapon_bans_list.inc; titan.tf reads this file from main for its rules page. stock: the weapon a player gets instead (TF2 item index, entity class, clip, reserve ammo; -1 = leave as it is).",
+	"weapons": [
+		{
+			"id": 752,
+			"name": "Hitman's Heatmaker",
+			"class": "Sniper",
+			"slot": "primary",
+			"reason": "With max firing speed and extra bullets per shot, its Focus fires so many shots that everyone else on the server crashes.",
+			"source": "https://github.com/titantf/Issue-Tracking/issues/85",
+			"stock": { "id": 14, "classname": "tf_weapon_sniperrifle", "clip": -1, "ammo": 25 }
+		},
+		{
+			"id": 441,
+			"name": "Cow Mangler 5000",
+			"class": "Soldier",
+			"slot": "primary",
+			"reason": "Players used its upgrades to crash other players' games on purpose.",
+			"source": "https://github.com/titantf/Issue-Tracking/issues/41",
+			"stock": { "id": 18, "classname": "tf_weapon_rocketlauncher", "clip": 4, "ammo": 20 }
+		},
+		{
+			"id": 526,
+			"name": "Machina",
+			"class": "Sniper",
+			"slot": "primary",
+			"reason": "Banned on the old Machine Attacks servers together with the Heatmaker. No crash report is on file, so it stays banned until it is tested.",
+			"source": "https://github.com/titantf/titan/issues/1201",
+			"stock": { "id": 14, "classname": "tf_weapon_sniperrifle", "clip": -1, "ammo": 25 }
+		}
+	]
+}
