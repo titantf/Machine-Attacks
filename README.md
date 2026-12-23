@@ -43,7 +43,12 @@ game has to draw each one. That is a suspect for the crashes of whole groups of 
 ([titan#1453](https://github.com/titantf/titan/issues/1453)). On Machine Attacks maps a gun fires at most 3 times its
 normal bullets (`ma_bullet_limit`, 0 = no limit), and the rest goes into its damage, for players and robots alike.
 Upgrades stay as bought. The code is `scripting/include/ma_bullet_limit.inc`; it needs `tf2attributes`, and without it
-the limit is off and the SourceMod error log says so. `tests/bullet-limit.sh` shows it on a real TF2 server.
+the limit is off and the SourceMod error log says so.
+
+titan's plugin `titan-mvm` has the same limit, a fixed 3, for the other maps of the MvM servers. Its
+`titan-mvm/bullet-limit.sp` is a copy of `ma_bullet_limit.inc`: change both together. While `ma-weapon-bans` runs
+`titan-mvm` takes its own limit off, so a gun is never limited twice. `tests/bullet-limit.sh` shows all of this on a
+real TF2 server.
 
 ## Plugin
 

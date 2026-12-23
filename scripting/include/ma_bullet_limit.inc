@@ -2,24 +2,49 @@
 //
 // With stacked "bullets per shot" a gun fires 5 to 20 times its bullets, several times a second. Every
 // player's own game draws each of those bullets, so one gun can overload the games of everybody near it.
-// Here a gun fires at most ma_bullet_limit times its normal bullets, and what is taken off goes into its
+// Here a gun fires at most Bullets_Limit() times its normal bullets, and what is taken off goes into its
 // damage: 20 times the bullets become 3 times the bullets with 6.67 times the damage each. Players and robots.
 //
 // It is done with two attributes on the player who holds the gun, which TF2 multiplies with the gun's own.
 // The gun keeps its upgrades as bought, so the upgrade station, refunds and auto-upgrade see nothing new. TF2
 // sends both to every player, whose game works out the number of bullets from them.
 //
-// Needs tf2attributes. Without it the limit is off, and the load line says so.
+// Needs tf2attributes. Without it the limit is off, and an error line says so.
+//
+// Two plugins use this file: ma-weapon-bans on Machine Attacks maps and titan-mvm (titantf/titan,
+// game/tf/addons/sourcemod/scripting/titan-mvm/bullet-limit.sp) on every other map of the MvM servers. Both
+// copies are the same, tests/bullet-limit.sh checks it: change them together. Only one of the two may work at a
+// time, or a gun would be limited twice: titan-mvm stops while ma-weapon-bans runs.
+//
+// The plugin that includes it has
+//   float Bullets_Limit()  the most bullets per shot, as a multiple of the gun's own; 0.0 = no limit now
+// and calls Bullets_Init, Bullets_ClientIn, Bullets_Forget and Bullets_End.
 #if defined _ma_bullet_limit_included
  #endinput
 #endif
 #define _ma_bullet_limit_included
 
+#if !defined _tf2attributes_included // titan's include has them too
 native bool TF2Attrib_SetByDefIndex(int entity, int index, float value);
 native Address TF2Attrib_GetByDefIndex(int entity, int index);
 native bool TF2Attrib_RemoveByDefIndex(int entity, int index);
 native bool TF2Attrib_ClearCache(int entity);
 native float TF2Attrib_GetValue(Address attribute);
+
+void Bullets_AskLoad()
+{
+	MarkNativeAsOptional("TF2Attrib_SetByDefIndex");
+	MarkNativeAsOptional("TF2Attrib_GetByDefIndex");
+	MarkNativeAsOptional("TF2Attrib_RemoveByDefIndex");
+	MarkNativeAsOptional("TF2Attrib_ClearCache");
+	MarkNativeAsOptional("TF2Attrib_GetValue");
+}
+#endif
+
+#if !defined BULLETS_PRINT
+	#define BULLETS_PRINT PrintToChat
+	#define BULLETS_CHAT_TAG "\x07FF6B6B[Machine Attacks]\x01 "
+#endif
 
 #define BULLETS_EVERY 0.25 // seconds between two looks: an upgrade bought with the gun in hand
 
@@ -33,7 +58,7 @@ enum
 };
 static const int s_BulletsIndex[Bullets_Attributes] = {45, 476};
 
-static ConVar g_cvBulletsLimit;
+static float g_fBulletsLimit; // Bullets_Limit() at the last look
 static float g_fBulletsSet[MAXPLAYERS + 1][Bullets_Attributes];  // what is on the player from here, 0.0 = nothing
 static float g_fBulletsBase[MAXPLAYERS + 1][Bullets_Attributes]; // what was there before (a robot's own)
 static bool g_bBulletsTold[MAXPLAYERS + 1];
@@ -47,15 +72,6 @@ static const char s_BulletsGuns[][] =
 	"tf_weapon_charged_smg", "tf_weapon_revolver", "tf_weapon_sniperrifle"
 };
 
-void Bullets_AskLoad()
-{
-	MarkNativeAsOptional("TF2Attrib_SetByDefIndex");
-	MarkNativeAsOptional("TF2Attrib_GetByDefIndex");
-	MarkNativeAsOptional("TF2Attrib_RemoveByDefIndex");
-	MarkNativeAsOptional("TF2Attrib_ClearCache");
-	MarkNativeAsOptional("TF2Attrib_GetValue");
-}
-
 static bool Bullets_Ready()
 {
 	return GetFeatureStatus(FeatureType_Native, "TF2Attrib_SetByDefIndex") == FeatureStatus_Available
@@ -64,16 +80,26 @@ static bool Bullets_Ready()
 
 void Bullets_Init()
 {
-	g_cvBulletsLimit = CreateConVar("ma_bullet_limit", "3.0",
-		"Most bullets per shot on Machine Attacks, as a multiple of the gun's own. The rest becomes damage. 0 = no limit",
-		_, true, 0.0, true, 100.0);
 	g_hBulletsLogged = new StringMap();
 	HookEvent("player_death", Event_BulletsDeath);
 	CreateTimer(BULLETS_EVERY, Timer_Bullets, _, TIMER_REPEAT);
-	if (Bullets_Ready())
+}
+
+static void Bullets_ReadLimit()
+{
+	float limit = Bullets_Limit();
+	if (limit == g_fBulletsLimit)
 	{
-		PrintToServer("[ma-weapon-bans] bullet limit on: at most %.1fx bullets per shot, the rest becomes damage", g_cvBulletsLimit.FloatValue);
-		LogMessage("bullet limit on: at most %.1fx bullets per shot, the rest becomes damage", g_cvBulletsLimit.FloatValue);
+		return;
+	}
+	g_fBulletsLimit = limit;
+	if (limit <= 0.0)
+	{
+		LogMessage("bullet limit off here");
+	}
+	else if (Bullets_Ready())
+	{
+		LogMessage("bullet limit on: at most %.1fx bullets per shot, the rest becomes damage", limit);
 	}
 	else
 	{
@@ -114,6 +140,7 @@ public void Client_BulletsSwitchPost(int client, int weapon)
 
 public Action Timer_Bullets(Handle timer)
 {
+	Bullets_ReadLimit();
 	for (int client = 1; client <= MaxClients; client++)
 	{
 		if (IsClientInGame(client))
@@ -175,7 +202,7 @@ static void Bullets_Check(int client)
 	{
 		return;
 	}
-	float limit = g_cvBulletsLimit.FloatValue;
+	float limit = g_fBulletsLimit;
 	int weapon = GetEntPropEnt(client, Prop_Send, "m_hActiveWeapon");
 	char classname[64];
 	if (limit <= 0.0 || weapon <= MaxClients || !IsValidEntity(weapon) || !GetEntityClassname(weapon, classname, sizeof(classname))
@@ -278,7 +305,7 @@ static void Bullets_Tell(int client, const char[] classname, float total, float 
 	if (!g_bBulletsTold[client] && !IsFakeClient(client))
 	{
 		g_bBulletsTold[client] = true;
-		PrintToChat(client, "\x07FF6B6B[Machine Attacks]\x01 Your gun fires %.1fx bullets instead of %.1fx here, and each one hits x%.1f harder: same damage, and other players' games keep up.",
-			limit, total, total / limit);
+		BULLETS_PRINT(client, "%sYour gun fires %.1fx bullets instead of %.1fx here, and each one hits x%.1f harder: same damage, and other players' games keep up.",
+			BULLETS_CHAT_TAG, limit, total, total / limit);
 	}
 }

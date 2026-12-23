@@ -11,7 +11,8 @@
 // titan's Machine Attacks map configs load this plugin from plugins/disabled/ and
 // unload_gamemodes.cfg unloads it on every other map.
 //
-// It also limits how many bullets one shot fires (include/ma_bullet_limit.inc, titantf/titan#1453).
+// It also limits how many bullets one shot fires (include/ma_bullet_limit.inc, titantf/titan#1453). titan-mvm
+// does that on the other maps of the MvM servers and stops while this plugin runs.
 //
 // !weaponbans / !bannedweapons: the list in a menu; pick one to see why it is banned.
 // From the server console it prints the list. ma_weapon_bans_reload (server console) reads it again.
@@ -37,6 +38,11 @@
 
 #define CHAT_TAG "\x07FF6B6B[Machine Attacks]\x01"
 
+#define BULLETS_WAIT 1.0 // seconds after the load, in which titan-mvm takes its own limit off every player
+
+static ConVar g_cvBulletsLimit;
+static float g_fBulletsFrom;
+
 public Plugin myinfo =
 {
 	name = "Machine Attacks Weapon Bans",
@@ -60,6 +66,10 @@ public void OnPluginStart()
 	HookEvent("post_inventory_application", Event_Inventory);
 
 	LoadList();
+	g_cvBulletsLimit = CreateConVar("ma_bullet_limit", "3.0",
+		"Most bullets per shot on Machine Attacks, as a multiple of the gun's own. The rest becomes damage. 0 = no limit",
+		_, true, 0.0, true, 100.0);
+	g_fBulletsFrom = GetEngineTime() + BULLETS_WAIT;
 	Bullets_Init();
 
 	// Loaded by a map config while players are already in the game.
@@ -90,6 +100,12 @@ static void LoadList()
 	}
 	PrintToServer("[ma-weapon-bans] %s loaded (%s): %d weapons banned: %s", PLUGIN_VERSION, g_sBansFrom, g_hBans.Length, list);
 	LogMessage("%s loaded (%s): %d weapons banned: %s", PLUGIN_VERSION, g_sBansFrom, g_hBans.Length, list);
+}
+
+/** For ma_bullet_limit.inc. */
+float Bullets_Limit()
+{
+	return GetEngineTime() < g_fBulletsFrom ? 0.0 : g_cvBulletsLimit.FloatValue;
 }
 
 static void CheckEveryone()

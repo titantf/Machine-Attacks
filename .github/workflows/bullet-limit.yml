@@ -36,6 +36,7 @@ jobs:
             game/vendor
             game/server/plugins
             game/tf/addons/sourcemod/scripting/include
+            game/tf/addons/sourcemod/scripting/titan-mvm
       - name: Shoot with and without the limit
         run: sudo --preserve-env=GITHUB_ACTIONS,GITHUB_STEP_SUMMARY bash tests/bullet-limit.sh titan "$RUNNER_TEMP/bullets"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
