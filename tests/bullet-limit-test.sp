@@ -23,6 +23,7 @@ public Plugin myinfo = { name = "bullet limit test", author = "Titan", descripti
 int g_iShooter, g_iTarget, g_iPellets, g_iShots, g_iTick, g_iSlot;
 float g_fDamage, g_fYaw;
 bool g_bFire;
+float g_fGun, g_fBody; // bullets per shot to put on the gun and on the player, 0.0 = nothing
 char g_sName[32];
 
 public void OnPluginStart()
@@ -32,11 +33,18 @@ public void OnPluginStart()
 	RegServerCmd("bl_shoot", Command_Shoot); // <name>: 3 seconds of fire
 	RegServerCmd("bl_slot", Command_Slot);   // <slot>
 	RegServerCmd("bl_body", Command_Body);   // <name>: the attributes on the shooter
+	HookEvent("player_death", Event_Death);
+}
+
+public void Event_Death(Event event, const char[] name, bool dontBroadcast)
+{
+	int client = GetClientOfUserId(event.GetInt("userid"));
+	LogMessage("BL death: %s, class %d", client == g_iShooter ? "shooter" : client == g_iTarget ? "target" : "other", client ? TF2_GetPlayerClass(client) : TFClass_Unknown);
 }
 
 public Action Command_Setup(int args)
 {
-	// TF2 picks new classes for bots by itself, so take any two and give them theirs.
+	// Any two players on different teams get the classes and places the test needs. Again after a death.
 	int found;
 	g_iShooter = g_iTarget = 0;
 	for (int i = 1; i <= MaxClients; i++)
@@ -79,6 +87,7 @@ public Action Command_Setup(int args)
 		g_iShooter = g_iTarget = 0;
 		return Plugin_Handled;
 	}
+	Attributes();
 	TeleportEntity(g_iTarget, at, NULL_VECTOR, view_as<float>({0.0, 0.0, 0.0}));
 	SDKUnhook(g_iTarget, SDKHook_TraceAttack, Target_Trace);
 	SDKUnhook(g_iTarget, SDKHook_OnTakeDamagePost, Target_Damage);
@@ -102,13 +111,20 @@ public Action Command_Attr(int args)
 	char where[8], value[16];
 	GetCmdArg(1, where, sizeof(where));
 	GetCmdArg(2, value, sizeof(value));
+	g_fGun = StrEqual(where, "gun") ? StringToFloat(value) : 0.0;
+	g_fBody = StrEqual(where, "body") ? StringToFloat(value) : 0.0;
+	if (g_iShooter && IsValidEntity(Gun())) { Attributes(); }
+	return Plugin_Handled;
+}
+
+void Attributes()
+{
 	TF2Attrib_RemoveByDefIndex(Gun(), BULLETS);
 	TF2Attrib_RemoveByDefIndex(g_iShooter, BULLETS);
-	if (StrEqual(where, "gun")) { TF2Attrib_SetByDefIndex(Gun(), BULLETS, StringToFloat(value)); }
-	if (StrEqual(where, "body")) { TF2Attrib_SetByDefIndex(g_iShooter, BULLETS, StringToFloat(value)); }
+	if (g_fGun > 0.0) { TF2Attrib_SetByDefIndex(Gun(), BULLETS, g_fGun); }
+	if (g_fBody > 0.0) { TF2Attrib_SetByDefIndex(g_iShooter, BULLETS, g_fBody); }
 	TF2Attrib_ClearCache(g_iShooter);
 	TF2Attrib_ClearCache(Gun());
-	return Plugin_Handled;
 }
 
 public Action Command_Slot(int args)

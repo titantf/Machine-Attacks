@@ -10,7 +10,7 @@ TITAN=$(cd "$1" && pwd) OUT=$2
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 FIFO=/run/bullet-console LOG=/var/log/srcds.log
 say() { echo; echo "=== $*"; }
-die() { echo "FAILED: $*"; smlog 2>/dev/null | tail -n 40; tail -n 60 "$LOG" 2>/dev/null || true; exit 1; }
+die() { echo "FAILED: $*"; smlog 2>/dev/null | grep -v ' stuck (' | tail -n 60; grep -av ' stuck (' "$LOG" 2>/dev/null | tail -n 80 || true; exit 1; }
 . "$TITAN/game/tests/tf2-server.sh"
 mkdir -p "$OUT"
 
@@ -57,8 +57,10 @@ cd $SRV
 setsid script -qfc "setpriv --reuid=tf2 --regid=tf2 --init-groups env HOME=$T LD_LIBRARY_PATH=.:bin ./srcds_linux -game tf -console -norestart -insecure -nohltv -port 27015 +ip 0.0.0.0 +sv_lan 1 +maxplayers 24 +map ctf_2fort" /dev/null <$FIFO >>$LOG 2>&1 &
 for _ in $(seq 120); do grep -aq 'Log file started\|started map' $LOG && break; sleep 2; done
 sleep 15
-send 'tf_bot_add 1 engineer red noquota'; send 'tf_bot_add 1 heavyweapons blue noquota'
+# TF2's puppet bots: they only do what the test plugin tells them. The bots of tf_bot_add change class and kill themselves.
+send 'bot -team red -class engineer -name Shooter'; send 'bot -team blue -class heavyweapons -name Target'
 sleep 8
+send status
 send 'mp_waitingforplayers_cancel 1'; sleep 8 # the round starts again
 for _ in $(seq 6); do send bl_setup; wait_for 5 'BL setup: ready' && break; done
 wait_for 1 'BL setup: ready' || die "no bots to test with"
@@ -66,9 +68,16 @@ smlog | grep -oE 'BL setup: .*'
 send 'bl_slot 0'; sleep 2
 
 shot() { # name
-	send "bl_shoot $1"
-	wait_for 10 "BL shot $1:" || die "$1: no result"
-	smlog | grep -oE "BL shot $1: .*" | tee -a "$OUT/shots.txt"
+	local try line
+	for try in 1 2 3; do
+		send "bl_shoot $1.$try"
+		wait_for 10 "BL shot $1\\.$try:" || die "$1: no result"
+		line=$(smlog | grep -oE "BL shot $1\\.$try: .*" | head -n 1)
+		[[ $line == *": 0 shots"* ]] || break
+		echo "$line, once more"; send bl_setup; sleep 3
+	done
+	echo "${line/$1.$try:/$1:}" | tee -a "$OUT/shots.txt"
+	[[ $line != *": 0 shots"* ]] || die "$1: the shooter hits nothing"
 }
 body() { send "bl_body $1"; wait_for 5 "BL body $1:" || die "$1: no attributes"; smlog | grep -oE "BL body $1: .*" | tee -a "$OUT/body.txt"; }
 of() { sed -nE "s/^BL shot $1: ([0-9]+) shots, ([0-9.]+) bullets a shot, ([0-9]+) damage a shot/\\$2/p" "$OUT/shots.txt"; }
