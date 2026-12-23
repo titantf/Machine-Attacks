@@ -10,6 +10,8 @@
 // titan's Machine Attacks map configs load this plugin from plugins/disabled/ and
 // unload_gamemodes.cfg unloads it on every other map.
 //
+// It also limits how many bullets one shot fires (include/ma_bullet_limit.inc, titantf/titan#1453).
+//
 // !weaponbans / !bannedweapons: the list in a menu; pick one to see why it is banned.
 // From the server console it prints the list.
 
@@ -22,6 +24,7 @@
 #include <tf2>
 #include <tf2_stocks>
 #include <ma_weapon_bans_list>
+#include <ma_bullet_limit>
 #tryinclude <titan_build>
 
 #if defined TITAN_BUILD_VERSION
@@ -41,6 +44,12 @@ public Plugin myinfo =
 	url = "https://github.com/titantf/Machine-Attacks"
 };
 
+public APLRes AskPluginLoad2(Handle myself, bool late, char[] error, int err_max)
+{
+	Bullets_AskLoad();
+	return APLRes_Success;
+}
+
 public void OnPluginStart()
 {
 	RegConsoleCmd("sm_weaponbans", Command_Bans, "List the weapons banned on Machine Attacks and why");
@@ -57,6 +66,8 @@ public void OnPluginStart()
 	PrintToServer("[ma-weapon-bans] %s loaded: %d weapons banned: %s", PLUGIN_VERSION, MA_BAN_COUNT, list);
 	LogMessage("%s loaded: %d weapons banned: %s", PLUGIN_VERSION, MA_BAN_COUNT, list);
 
+	Bullets_Init();
+
 	// Loaded by a map config while players are already in the game.
 	for (int client = 1; client <= MaxClients; client++)
 	{
@@ -71,8 +82,19 @@ public void OnPluginStart()
 	}
 }
 
+public void OnPluginEnd()
+{
+	Bullets_End();
+}
+
+public void OnClientDisconnect(int client)
+{
+	Bullets_Forget(client);
+}
+
 public void OnClientPutInServer(int client)
 {
+	Bullets_ClientIn(client);
 	if (!IsFakeClient(client))
 	{
 		SDKHook(client, SDKHook_WeaponEquipPost, Client_WeaponEquipPost);

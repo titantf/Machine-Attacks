@@ -1,0 +1,113 @@
+#!/bin/bash
+# Shows on a real TF2 server that a gun with stacked "bullets per shot" fires at most 3 times its bullets, with the same
+# damage (scripting/include/ma_bullet_limit.inc, titantf/titan#1453). .github/workflows/bullet-limit.yml runs it as root
+# on a throwaway GitHub-hosted runner, never on a live server.
+#
+#   bullet-limit.sh <checkout of titantf/titan> <out dir>
+set -euo pipefail
+[[ ${GITHUB_ACTIONS:-} == true && $(id -u) == 0 && ! -e /srv/tf2 ]] || { echo "only as root on a fresh GitHub-hosted runner"; exit 2; }
+TITAN=$(cd "$1" && pwd) OUT=$2
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+FIFO=/run/bullet-console LOG=/var/log/srcds.log
+say() { echo; echo "=== $*"; }
+die() { echo "FAILED: $*"; smlog 2>/dev/null | tail -n 40; tail -n 60 "$LOG" 2>/dev/null || true; exit 1; }
+. "$TITAN/game/tests/tf2-server.sh"
+mkdir -p "$OUT"
+
+say "compile" # first, as TF2 takes minutes to download
+export VENDOR_CACHE=/var/cache/titan-vendor
+mkdir -p /tmp/sm /tmp/smx
+bash "$TITAN/game/scripts/vendor.sh" fetch sourcemod /tmp/sm
+SCR=$TITAN/game/tf/addons/sourcemod/scripting
+build() { # source
+	(cd "$(dirname "$1")" && /tmp/sm/addons/sourcemod/scripting/spcomp64 "$(basename "$1")" -i/tmp/sm/addons/sourcemod/scripting/include \
+		-i"$ROOT/scripting/include" -i"$SCR/include" -o"/tmp/smx/$(basename "${1%.sp}").smx") || die "$1 does not compile"
+}
+build "$ROOT/scripting/ma-weapon-bans.sp"
+build "$ROOT/tests/bullet-limit-test.sp"
+build "$TITAN/game/server/plugins/tf2attributes.sp"
+
+tf2_server
+SM=$TF/addons/sourcemod
+for a in metamod sourcemod; do bash "$TITAN/game/scripts/vendor.sh" fetch $a $TF; done
+rm -f $SM/plugins/{nextmap,randomcycle,rockthevote,nominations,mapchooser}.smx
+# The same gamedata as titan's game/server/setup.sh.
+curl -fsSL --retry 3 -o $SM/gamedata/tf2.attributes.txt https://github.com/FlaminSarge/tf2attributes/releases/download/v1.7.5.1/tf2.attributes.txt
+echo "be6c3c62b2bda83da2c33ecde00a111572591d3386fe51e59c7f2283078dda22  $SM/gamedata/tf2.attributes.txt" | sha256sum -c -
+cp /tmp/smx/{tf2attributes,bullet-limit-test}.smx $SM/plugins/
+mkdir -p $SM/plugins/disabled $SM/logs; cp /tmp/smx/ma-weapon-bans.smx $SM/plugins/disabled/
+chown -R tf2:tf2 $TF/addons
+
+say "a server with two bots"
+printf 'hostname "bullets"\nsv_lan 1\nmp_timelimit 0\nsv_hibernate_when_empty 0\ntf_allow_server_hibernation 0\ntf_bot_quota 0\nmp_friendlyfire 1\nmp_disable_respawn_times 1\ntf_use_fixed_weaponspreads 1\ntf_weapon_criticals 0\ntf_damage_disablespread 1\nsv_cheats 1\nlog on\nsv_logecho 1\n' >$TF/cfg/server.cfg
+chown tf2:tf2 $TF/cfg/server.cfg
+mkfifo $FIFO; : >$LOG; exec 9<>$FIFO
+send() { echo "$1" >&9; }
+smlog() { cat $SM/logs/L*.log $SM/logs/errors_*.log 2>/dev/null | tr -d '\r' || true; }
+wait_for() { # seconds, regex in the plugin log
+	local end=$((SECONDS + $1))
+	while ((SECONDS < end)); do
+		smlog | grep -qE "$2" && return 0
+		pgrep -x srcds_linux >/dev/null || die "the server stopped"
+		sleep 1
+	done
+	return 1
+}
+cd $SRV
+setsid script -qfc "setpriv --reuid=tf2 --regid=tf2 --init-groups env HOME=$T LD_LIBRARY_PATH=.:bin ./srcds_linux -game tf -console -norestart -insecure -nohltv -port 27015 +ip 0.0.0.0 +sv_lan 1 +maxplayers 24 +map ctf_2fort" /dev/null <$FIFO >>$LOG 2>&1 &
+for _ in $(seq 120); do grep -aq 'Log file started\|started map' $LOG && break; sleep 2; done
+sleep 15
+send 'tf_bot_add 1 engineer red noquota'; send 'tf_bot_add 1 heavyweapons blue noquota'
+sleep 8
+send 'mp_waitingforplayers_cancel 1'; sleep 3
+send bl_setup
+wait_for 10 'BL setup: ready' || die "no bots to test with"
+send 'bl_slot 0'; sleep 2
+
+shot() { # name
+	send "bl_shoot $1"
+	wait_for 10 "BL shot $1:" || die "$1: no result"
+	smlog | grep -oE "BL shot $1: .*" | tee -a "$OUT/shots.txt"
+}
+body() { send "bl_body $1"; wait_for 5 "BL body $1:" || die "$1: no attributes"; smlog | grep -oE "BL body $1: .*" | tee -a "$OUT/body.txt"; }
+of() { sed -nE "s/^BL shot $1: ([0-9]+) shots, ([0-9.]+) bullets a shot, ([0-9]+) damage a shot/\\$2/p" "$OUT/shots.txt"; }
+is() { awk -v a="$1" -v b="$2" -v t="$3" 'BEGIN { exit !(a >= b * (1 - t) && a <= b * (1 + t)) }'; }
+
+say "without the plugin"
+shot normal
+send 'bl_attr gun 20'; sleep 1; shot open
+say "with the plugin"
+send 'sm plugins load disabled/ma-weapon-bans'
+wait_for 10 'bullet limit on: at most 3.0x' || die "the limit did not start"
+sleep 1; body gun; shot gun
+send 'bl_slot 2'; sleep 2; body wrench
+send 'bl_slot 0'; sleep 2; body again; shot again
+send 'bl_attr body 20'; sleep 1; body robot; shot robot
+send 'bl_attr none'; sleep 1; body none; shot none
+send 'bl_attr gun 2'; sleep 1; body small; shot small
+send 'bl_attr gun 5.5'; sleep 1; body scout; shot scout
+say "after the plugin is unloaded"
+send 'sm plugins unload disabled/ma-weapon-bans'; sleep 2; body unloaded; shot unloaded
+smlog | grep -oE 'bullet limit: .*' | tee "$OUT/limit-lines.txt"
+cat $SM/logs/errors_*.log 2>/dev/null | cut -c1-200 | head -n 20 || true
+
+N=$(of normal 2) FULL=$(of open 3)
+((${N%.*} >= 9 && ${N%.*} <= 10)) || die "a normal shot lands $N bullets, not 10: the test does not count right"
+is "$(of open 2)" 200 0.1 || die "20x lands $(of open 2) bullets without the plugin: the fault does not show"
+for c in gun again robot; do
+	is "$(of $c 2)" 30 0.05 || die "$c: $(of $c 2) bullets a shot, not 30"
+	is "$(of $c 3)" "$FULL" 0.05 || die "$c: $(of $c 3) damage a shot, $FULL without the limit"
+done
+is "$(of scout 2)" 30 0.05 || die "scout: $(of scout 2) bullets"
+is "$(of none 2)" 10 0.05 && is "$(of none 3)" "$(of normal 3)" 0.05 || die "a normal gun changed"
+is "$(of small 2)" 20 0.05 || die "2x bullets changed"
+is "$(of unloaded 2)" 55 0.1 || die "the limit stays after unload"
+for c in wrench none small unloaded; do grep -q "BL body $c: bullets 1.000 damage 1.000" "$OUT/body.txt" || die "$c: something is left on the player"; done
+
+say "PASSED"
+{
+	echo "**A gun fires at most 3x its bullets, with the same damage** (TF2 $(sed -n 's/^PatchVersion=//p' $TF/steam.inf | tr -d '\r'))"
+	echo; echo "| Shotgun | Bullets a shot | Damage a shot |"; echo "|---|---|---|"
+	for c in normal open gun robot scout small; do echo "| $c | $(of $c 2) | $(of $c 3) |"; done
+} >>"$GITHUB_STEP_SUMMARY"
+send quit

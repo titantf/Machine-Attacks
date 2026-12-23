@@ -29,9 +29,19 @@ plugin replaces it. The number is the TF2 item index: look it up in the server's
 3. Push to `main`. The release goes up within minutes and titan's game servers install it at their next map
    change (below). titan.tf reads `weapon-bans.json` from `main`, so the site follows by itself.
 
+## Bullet limit
+
+Stacked "bullets per shot" makes a gun fire 5 to 20 times its bullets, several times a second, and every player's
+game has to draw each one. That is a suspect for the crashes of whole groups of players
+([titan#1453](https://github.com/titantf/titan/issues/1453)). On Machine Attacks maps a gun fires at most 3 times its
+normal bullets (`ma_bullet_limit`, 0 = no limit), and the rest goes into its damage, for players and robots alike.
+Upgrades stay as bought. The code is `scripting/include/ma_bullet_limit.inc`; it needs `tf2attributes`, and without it
+the limit is off and the SourceMod error log says so. `tests/bullet-limit.sh` shows it on a real TF2 server.
+
 ## Plugin
 
-`scripting/ma-weapon-bans.sp`, SourceMod 1.12, no extensions besides the stock TF2, SDKTools and SDKHooks ones.
+`scripting/ma-weapon-bans.sp`, SourceMod 1.12, no extensions besides the stock TF2, SDKTools and SDKHooks ones. The bullet limit
+uses the `tf2attributes` plugin when it is there.
 
 - Loaded by titan's Machine Attacks map configs from `plugins/disabled/`, unloaded on every other map
   (`game/custom/mvm/map-cfg` in titantf/titan).
