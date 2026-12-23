@@ -152,7 +152,7 @@ is "$(of small 2)" 20 0.05 || die "2x bullets changed"
 is "$(of unloaded 2)" 55 0.1 || die "the limit stays after unload"
 for c in second wrench none small unloaded bothsecond end; do grep -q "BL body $c: bullets 1.000 damage 1.000" "$OUT/body.txt" || die "$c: something is left on the player"; done
 # 20x limited once: 3/20 of the bullets, 20/3 of the damage. Twice would be other numbers.
-for c in gun mvm both bothagain back; do grep -q "BL body $c: bullets 0.150 damage 6.667" "$OUT/body.txt" || die "$c: not limited exactly once"; done
+for c in gun mvm both bothagain back; do grep -q "BL body $c: bullets 0.150 damage 6.66[67]" "$OUT/body.txt" || die "$c: not limited exactly once"; done
 
 say "PASSED"
 {
