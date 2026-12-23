@@ -17,17 +17,24 @@ a chat line that says why. In game, `!weaponbans` shows the list; titan.tf shows
 | Machina (526) | Sniper | Banned on the old Machine Attacks servers together with the Heatmaker. No crash report is on file, so it stays banned until it is tested. |
 | Shooting Star (30665) | Sniper | It is a reskin of the Machina and can crash the server the same way on Machine Attacks maps ([titan#1674](https://github.com/titantf/titan/issues/1674)). |
 
-The first three are every ban the Machine Attacks servers had (the old `blockweapons_ma` plugin, 2023), and this
+That is the list built into the plugin, and the one titan.tf started with. The first three are every ban the Machine Attacks servers had (the old `blockweapons_ma` plugin, 2023), and this
 plugin replaces it. The number is the TF2 item index: look it up in the server's
 `tf/scripts/items/items_game.txt`, and add every reskin of the weapon too, each has its own index.
 
 ### Change the list
 
-1. Edit [`weapon-bans.json`](weapon-bans.json): item index, name, class, slot, the reason players read, a link
-   to the report, and the stock weapon given instead.
+Suggest a ban, or the end of one, in the [weapon balance votes](https://titan.tf/workshop/balance?list=ma-bans) on
+titan.tf (titantf/titan#1706). When it passes and staff accept it, titan's plugin `titan-ma-balance` fetches the new
+list at the next map start, writes it to `data/ma_weapon_bans.txt` (format: `scripting/include/ma_ban_list.inc`) and
+runs `ma_weapon_bans_reload`. That file wins over the list in this repo.
+
+The list in this repo is for servers without that file:
+
+1. Edit [`weapon-bans.json`](weapon-bans.json): item index, name, class, the reason players read and a link
+   to the report. The stock weapon of the player's class and slot comes from `scripting/include/ma_stock_weapons.inc`.
 2. Run `python3 tools/gen_include.py` and commit both files. CI fails when the include does not match the JSON.
 3. Push to `main`. The release goes up within minutes and titan's game servers install it at their next map
-   change (below). titan.tf reads `weapon-bans.json` from `main`, so the site follows by itself.
+   change (below).
 
 ## Bullet limit
 
@@ -47,7 +54,8 @@ uses the `tf2attributes` plugin when it is there.
   (`game/custom/mvm/map-cfg` in titantf/titan).
 - `sm_weaponbans`, `sm_bannedweapons`: the list as a menu, pick one for the reason. From the server console
   it prints the list.
-- On load it prints `[ma-weapon-bans] <version> loaded: <n> weapons banned: <name> (<item index>), ...` (also in the SourceMod log). Every weapon it
+- `ma_weapon_bans_reload` (server console): reads the list again and checks every player.
+- On load it prints `[ma-weapon-bans] <version> loaded (<built in or titan.tf version n>): <n> weapons banned: <name> (<item index>), ...` (also in the SourceMod log). Every weapon it
   takes away is logged to the SourceMod log.
 
 ## Releases and updates

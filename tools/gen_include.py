@@ -11,7 +11,6 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SRC = ROOT / "weapon-bans.json"
 OUT = ROOT / "scripting" / "include" / "ma_weapon_bans_list.inc"
-SLOTS = {"primary": 0, "secondary": 1, "melee": 2}
 CLASSES = {"Scout", "Soldier", "Pyro", "Demoman", "Heavy", "Engineer", "Medic", "Sniper", "Spy"}
 
 
@@ -29,7 +28,7 @@ def build() -> str:
     if not weapons or len(set(ids)) != len(ids):
         raise SystemExit("no weapons, or one id twice")
     for w in weapons:
-        if not isinstance(w["id"], int) or w["class"] not in CLASSES or w["slot"] not in SLOTS:
+        if not isinstance(w["id"], int) or w["class"] not in CLASSES:
             raise SystemExit(f"bad entry {w['name']!r}")
         if not w["source"].startswith("https://"):
             raise SystemExit(f"no source link for {w['name']!r}")
@@ -52,13 +51,7 @@ def build() -> str:
         "#define MA_BAN_REASON_LEN 192",
         "",
         f"int g_BanId[MA_BAN_COUNT] = {{{ints(lambda w: w['id'])}}};",
-        f"int g_BanSlot[MA_BAN_COUNT] = {{{ints(lambda w: SLOTS[w['slot']])}}};",
-        f"int g_BanStockId[MA_BAN_COUNT] = {{{ints(lambda w: w['stock']['id'])}}};",
-        f"int g_BanStockClip[MA_BAN_COUNT] = {{{ints(lambda w: w['stock']['clip'])}}};",
-        f"int g_BanStockAmmo[MA_BAN_COUNT] = {{{ints(lambda w: w['stock']['ammo'])}}};",
-        f"char g_BanStockClass[MA_BAN_COUNT][64] = {{{strs(lambda w: w['stock']['classname'], 64)}}};",
         f"char g_BanName[MA_BAN_COUNT][MA_BAN_NAME_LEN] = {{{strs(lambda w: w['name'], 64)}}};",
-        f"char g_BanClass[MA_BAN_COUNT][16] = {{{strs(lambda w: w['class'], 16)}}};",
         f"char g_BanReason[MA_BAN_COUNT][MA_BAN_REASON_LEN] = {{{strs(lambda w: w['reason'], 192)}}};",
         "",
     ])

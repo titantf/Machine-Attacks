@@ -1,11 +1,12 @@
 // Machine Attacks weapon bans (titantf/titan#1201).
 //
 // Some weapons crash the server or other players when their Machine Attacks upgrades are stacked.
-// The list, with the reason for each ban, is weapon-bans.json at the root of this repo;
-// tools/gen_include.py writes it into ma_weapon_bans_list.inc. A banned weapon is taken away
+// The list, with the reason for each ban, is the one players vote on at titan.tf/workshop/balance
+// (include/ma_ban_list.inc); without it, weapon-bans.json at the root of this repo, which
+// tools/gen_include.py writes into ma_weapon_bans_list.inc. A banned weapon is taken away
 // whenever a player gets their loadout (spawn, resupply, upgrade station) or any other weapon (a
 // dropped robot weapon, a titan loadout weapon: both keep the item index of the weapon they are built
-// on), and the class's stock weapon is given in its place, with a chat line that says why.
+// on), and the class's stock weapon of that slot is given in its place, with a chat line that says why.
 //
 // titan's Machine Attacks map configs load this plugin from plugins/disabled/ and
 // unload_gamemodes.cfg unloads it on every other map.
@@ -13,7 +14,7 @@
 // It also limits how many bullets one shot fires (include/ma_bullet_limit.inc, titantf/titan#1453).
 //
 // !weaponbans / !bannedweapons: the list in a menu; pick one to see why it is banned.
-// From the server console it prints the list.
+// From the server console it prints the list. ma_weapon_bans_reload (server console) reads it again.
 
 #pragma semicolon 1
 #pragma newdecls required
@@ -23,7 +24,8 @@
 #include <sdkhooks>
 #include <tf2>
 #include <tf2_stocks>
-#include <ma_weapon_bans_list>
+#include <ma_ban_list>
+#include <ma_stock_weapons>
 #include <ma_bullet_limit>
 #tryinclude <titan_build>
 
@@ -54,18 +56,10 @@ public void OnPluginStart()
 {
 	RegConsoleCmd("sm_weaponbans", Command_Bans, "List the weapons banned on Machine Attacks and why");
 	RegConsoleCmd("sm_bannedweapons", Command_Bans, "List the weapons banned on Machine Attacks and why");
+	RegServerCmd("ma_weapon_bans_reload", Command_Reload, "Read the list of banned weapons again");
 	HookEvent("post_inventory_application", Event_Inventory);
 
-	// One line with names and item ids, in the console and in the SourceMod log, so a server log shows what is banned.
-	char list[1024], one[96];
-	for (int i = 0; i < MA_BAN_COUNT; i++)
-	{
-		FormatEx(one, sizeof(one), "%s%s (%d)", i > 0 ? ", " : "", g_BanName[i], g_BanId[i]);
-		StrCat(list, sizeof(list), one);
-	}
-	PrintToServer("[ma-weapon-bans] %s loaded: %d weapons banned: %s", PLUGIN_VERSION, MA_BAN_COUNT, list);
-	LogMessage("%s loaded: %d weapons banned: %s", PLUGIN_VERSION, MA_BAN_COUNT, list);
-
+	LoadList();
 	Bullets_Init();
 
 	// Loaded by a map config while players are already in the game.
@@ -74,12 +68,46 @@ public void OnPluginStart()
 		if (IsClientInGame(client))
 		{
 			OnClientPutInServer(client);
-			if (IsPlayerAlive(client))
-			{
-				CheckClient(client);
-			}
 		}
 	}
+	CheckEveryone();
+}
+
+/** The list, and one line with its names and item ids in the console and in the SourceMod log, so a server log shows what is banned. */
+static void LoadList()
+{
+	if (!Bans_Load())
+	{
+		LogError("Cannot read %s: the built-in list is used", BANS_FILE);
+	}
+	char list[768], one[96];
+	Ban ban;
+	for (int i = 0; i < g_hBans.Length; i++)
+	{
+		g_hBans.GetArray(i, ban);
+		FormatEx(one, sizeof(one), "%s%s (%d)", i > 0 ? ", " : "", ban.name, ban.id);
+		StrCat(list, sizeof(list), one);
+	}
+	PrintToServer("[ma-weapon-bans] %s loaded (%s): %d weapons banned: %s", PLUGIN_VERSION, g_sBansFrom, g_hBans.Length, list);
+	LogMessage("%s loaded (%s): %d weapons banned: %s", PLUGIN_VERSION, g_sBansFrom, g_hBans.Length, list);
+}
+
+static void CheckEveryone()
+{
+	for (int client = 1; client <= MaxClients; client++)
+	{
+		if (IsClientInGame(client) && IsPlayerAlive(client))
+		{
+			CheckClient(client);
+		}
+	}
+}
+
+public Action Command_Reload(int args)
+{
+	LoadList();
+	CheckEveryone();
+	return Plugin_Handled;
 }
 
 public void OnPluginEnd()
@@ -105,7 +133,7 @@ public void OnClientPutInServer(int client)
 public void Client_WeaponEquipPost(int client, int weapon)
 {
 	if (weapon > MaxClients && IsValidEntity(weapon) && HasEntProp(weapon, Prop_Send, "m_iItemDefinitionIndex")
-		&& FindBan(GetEntProp(weapon, Prop_Send, "m_iItemDefinitionIndex")) != -1)
+		&& Bans_Find(GetEntProp(weapon, Prop_Send, "m_iItemDefinitionIndex")) != -1)
 	{
 		// Not now: the plugin that gives it still sets it up.
 		CreateTimer(0.1, Timer_Check, GetClientUserId(client), TIMER_FLAG_NO_MAPCHANGE);
@@ -128,18 +156,6 @@ public Action Timer_Check(Handle timer, int userid)
 	return Plugin_Stop;
 }
 
-static int FindBan(int itemIndex)
-{
-	for (int i = 0; i < MA_BAN_COUNT; i++)
-	{
-		if (g_BanId[i] == itemIndex)
-		{
-			return i;
-		}
-	}
-	return -1;
-}
-
 static void CheckClient(int client)
 {
 	for (int slot = 0; slot <= 2; slot++)
@@ -149,21 +165,24 @@ static void CheckClient(int client)
 		{
 			continue;
 		}
-		int ban = FindBan(GetEntProp(weapon, Prop_Send, "m_iItemDefinitionIndex"));
-		if (ban == -1)
+		int itemIndex = GetEntProp(weapon, Prop_Send, "m_iItemDefinitionIndex");
+		int row = Bans_Find(itemIndex);
+		if (row == -1)
 		{
 			continue;
 		}
+		Ban ban;
+		g_hBans.GetArray(row, ban);
 		bool wasActive = GetEntPropEnt(client, Prop_Send, "m_hActiveWeapon") == weapon;
 		TF2_RemoveWeaponSlot(client, slot);
-		int given = g_BanSlot[ban] == slot ? GiveStock(client, ban) : -1;
+		int given = GiveStock(client, slot);
 		if (given != -1 && wasActive)
 		{
 			SetEntPropEnt(client, Prop_Send, "m_hActiveWeapon", given);
 		}
-		LogMessage("%L had the %s (%d): taken away, stock %s", client, g_BanName[ban], g_BanId[ban], given != -1 ? "given" : "not given");
-		PrintToChat(client, "%s The %s is banned here, so you have the stock weapon instead. Type !weaponbans for the list.", CHAT_TAG, g_BanName[ban]);
-		PrintToChat(client, "%s Why: %s", CHAT_TAG, g_BanReason[ban]);
+		LogMessage("%L had the %s (%d): taken away, stock %s", client, ban.name, itemIndex, given != -1 ? "given" : "not given");
+		PrintToChat(client, "%s The %s is banned here%s. Type !weaponbans for the list.", CHAT_TAG, ban.name, given != -1 ? ", so you have the stock weapon instead" : "");
+		PrintToChat(client, "%s Why: %s", CHAT_TAG, ban.reason);
 	}
 }
 
@@ -175,14 +194,19 @@ static void SetPropIfAny(int entity, const char[] prop, int value)
 	}
 }
 
-static int GiveStock(int client, int ban)
+static int GiveStock(int client, int slot)
 {
-	int weapon = CreateEntityByName(g_BanStockClass[ban]);
+	int row = Stock_Find(TF2_GetPlayerClass(client), slot);
+	if (row == -1)
+	{
+		return -1;
+	}
+	int weapon = CreateEntityByName(g_Stock[row].entity);
 	if (weapon == -1)
 	{
 		return -1;
 	}
-	SetEntProp(weapon, Prop_Send, "m_iItemDefinitionIndex", g_BanStockId[ban]);
+	SetEntProp(weapon, Prop_Send, "m_iItemDefinitionIndex", g_Stock[row].id);
 	SetPropIfAny(weapon, "m_bInitialized", 1);
 	SetPropIfAny(weapon, "m_iEntityLevel", 1);
 	SetPropIfAny(weapon, "m_iEntityQuality", 0);
@@ -191,16 +215,16 @@ static int GiveStock(int client, int ban)
 	DispatchSpawn(weapon);
 	EquipPlayerWeapon(client, weapon);
 
-	if (g_BanStockClip[ban] >= 0 && HasEntProp(weapon, Prop_Data, "m_iClip1"))
+	if (g_Stock[row].clip >= 0 && HasEntProp(weapon, Prop_Data, "m_iClip1"))
 	{
-		SetEntProp(weapon, Prop_Data, "m_iClip1", g_BanStockClip[ban]);
+		SetEntProp(weapon, Prop_Data, "m_iClip1", g_Stock[row].clip);
 	}
-	if (g_BanStockAmmo[ban] >= 0 && HasEntProp(weapon, Prop_Send, "m_iPrimaryAmmoType"))
+	if (g_Stock[row].ammo >= 0 && HasEntProp(weapon, Prop_Send, "m_iPrimaryAmmoType"))
 	{
 		int type = GetEntProp(weapon, Prop_Send, "m_iPrimaryAmmoType");
 		if (type > 0)
 		{
-			SetEntProp(client, Prop_Send, "m_iAmmo", g_BanStockAmmo[ban], _, type);
+			SetEntProp(client, Prop_Send, "m_iAmmo", g_Stock[row].ammo, _, type);
 		}
 	}
 	return weapon;
@@ -210,10 +234,12 @@ public Action Command_Bans(int client, int args)
 {
 	if (client == 0 || !IsClientInGame(client))
 	{
-		ReplyToCommand(client, "Weapons banned on Machine Attacks (%s):", PLUGIN_VERSION);
-		for (int i = 0; i < MA_BAN_COUNT; i++)
+		ReplyToCommand(client, "Weapons banned on Machine Attacks (%s, list: %s):", PLUGIN_VERSION, g_sBansFrom);
+		Ban ban;
+		for (int i = 0; i < g_hBans.Length; i++)
 		{
-			ReplyToCommand(client, "  %d %s (%s): %s", g_BanId[i], g_BanName[i], g_BanClass[i], g_BanReason[i]);
+			g_hBans.GetArray(i, ban);
+			ReplyToCommand(client, "  %d %s: %s", ban.id, ban.name, ban.reason);
 		}
 		return Plugin_Handled;
 	}
@@ -223,15 +249,20 @@ public Action Command_Bans(int client, int args)
 
 static void ShowBans(int client, int first)
 {
+	if (g_hBans.Length == 0)
+	{
+		PrintToChat(client, "%s No weapon is banned now.", CHAT_TAG);
+		return;
+	}
 	Menu menu = new Menu(Menu_Bans);
 	menu.SetTitle("Weapons banned on Machine Attacks\nPick one to see why. You get the stock weapon instead.");
 	char info[8];
-	char label[MA_BAN_NAME_LEN + 24];
-	for (int i = 0; i < MA_BAN_COUNT; i++)
+	Ban ban;
+	for (int i = 0; i < g_hBans.Length; i++)
 	{
+		g_hBans.GetArray(i, ban);
 		IntToString(i, info, sizeof(info));
-		Format(label, sizeof(label), "%s (%s)", g_BanName[i], g_BanClass[i]);
-		menu.AddItem(info, label);
+		menu.AddItem(info, ban.name);
 	}
 	menu.DisplayAt(client, first, MENU_TIME_FOREVER);
 }
@@ -243,9 +274,11 @@ public int Menu_Bans(Menu menu, MenuAction action, int client, int item)
 		char info[8];
 		menu.GetItem(item, info, sizeof(info));
 		int i = StringToInt(info);
-		if (i >= 0 && i < MA_BAN_COUNT)
+		if (i >= 0 && i < g_hBans.Length) // the list may be new since the menu opened
 		{
-			PrintToChat(client, "%s %s: %s", CHAT_TAG, g_BanName[i], g_BanReason[i]);
+			Ban ban;
+			g_hBans.GetArray(i, ban);
+			PrintToChat(client, "%s %s: %s", CHAT_TAG, ban.name, ban.reason);
 		}
 		ShowBans(client, menu.Selection);
 	}
