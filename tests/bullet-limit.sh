@@ -39,7 +39,7 @@ mkdir -p $SM/plugins/disabled $SM/logs; cp /tmp/smx/ma-weapon-bans.smx $SM/plugi
 chown -R tf2:tf2 $TF/addons
 
 say "a server with two bots"
-printf 'hostname "bullets"\nsv_lan 1\nmp_timelimit 0\nsv_hibernate_when_empty 0\ntf_allow_server_hibernation 0\ntf_bot_quota 0\nmp_friendlyfire 1\nmp_disable_respawn_times 1\ntf_use_fixed_weaponspreads 1\ntf_weapon_criticals 0\ntf_damage_disablespread 1\nsv_cheats 1\nlog on\nsv_logecho 1\n' >$TF/cfg/server.cfg
+printf 'hostname "bullets"\nsv_lan 1\nmp_timelimit 0\nsv_hibernate_when_empty 0\ntf_allow_server_hibernation 0\ntf_bot_quota 0\ntf_bot_reevaluate_class_in_spawnroom 0\ntf_bot_keep_class_after_death 1\nmp_friendlyfire 1\nmp_disable_respawn_times 1\ntf_use_fixed_weaponspreads 1\ntf_weapon_criticals 0\ntf_damage_disablespread 1\nsv_cheats 1\nlog on\nsv_logecho 1\n' >$TF/cfg/server.cfg
 chown tf2:tf2 $TF/cfg/server.cfg
 mkfifo $FIFO; : >$LOG; exec 9<>$FIFO
 send() { echo "$1" >&9; }
@@ -59,9 +59,10 @@ for _ in $(seq 120); do grep -aq 'Log file started\|started map' $LOG && break; 
 sleep 15
 send 'tf_bot_add 1 engineer red noquota'; send 'tf_bot_add 1 heavyweapons blue noquota'
 sleep 8
-send 'mp_waitingforplayers_cancel 1'; sleep 3
-send bl_setup
-wait_for 10 'BL setup: ready' || die "no bots to test with"
+send 'mp_waitingforplayers_cancel 1'; sleep 8 # the round starts again
+for _ in $(seq 6); do send bl_setup; wait_for 5 'BL setup: ready' && break; done
+wait_for 1 'BL setup: ready' || die "no bots to test with"
+smlog | grep -oE 'BL setup: .*'
 send 'bl_slot 0'; sleep 2
 
 shot() { # name
