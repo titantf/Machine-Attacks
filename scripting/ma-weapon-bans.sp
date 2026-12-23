@@ -3,8 +3,9 @@
 // Some weapons crash the server or other players when their Machine Attacks upgrades are stacked.
 // The list, with the reason for each ban, is weapon-bans.json at the root of this repo;
 // tools/gen_include.py writes it into ma_weapon_bans_list.inc. A banned weapon is taken away
-// whenever a player gets their loadout (spawn, resupply, upgrade station) and the class's stock
-// weapon is given in its place, with a chat line that says why.
+// whenever a player gets their loadout (spawn, resupply, upgrade station) or any other weapon (a
+// dropped robot weapon, a titan loadout weapon: both keep the item index of the weapon they are built
+// on), and the class's stock weapon is given in its place, with a chat line that says why.
 //
 // titan's Machine Attacks map configs load this plugin from plugins/disabled/ and
 // unload_gamemodes.cfg unloads it on every other map.
@@ -17,6 +18,7 @@
 
 #include <sourcemod>
 #include <sdktools>
+#include <sdkhooks>
 #include <tf2>
 #include <tf2_stocks>
 #include <ma_weapon_bans_list>
@@ -58,10 +60,33 @@ public void OnPluginStart()
 	// Loaded by a map config while players are already in the game.
 	for (int client = 1; client <= MaxClients; client++)
 	{
-		if (IsClientInGame(client) && IsPlayerAlive(client))
+		if (IsClientInGame(client))
 		{
-			CheckClient(client);
+			OnClientPutInServer(client);
+			if (IsPlayerAlive(client))
+			{
+				CheckClient(client);
+			}
 		}
+	}
+}
+
+public void OnClientPutInServer(int client)
+{
+	if (!IsFakeClient(client))
+	{
+		SDKHook(client, SDKHook_WeaponEquipPost, Client_WeaponEquipPost);
+	}
+}
+
+/** Weapons another plugin hands out between two loadouts, such as a robot weapon picked up from the ground. */
+public void Client_WeaponEquipPost(int client, int weapon)
+{
+	if (weapon > MaxClients && IsValidEntity(weapon) && HasEntProp(weapon, Prop_Send, "m_iItemDefinitionIndex")
+		&& FindBan(GetEntProp(weapon, Prop_Send, "m_iItemDefinitionIndex")) != -1)
+	{
+		// Not now: the plugin that gives it still sets it up.
+		CreateTimer(0.1, Timer_Check, GetClientUserId(client), TIMER_FLAG_NO_MAPCHANGE);
 	}
 }
 

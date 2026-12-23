@@ -6,7 +6,7 @@ upgrades). First in here: the weapon ban list ([titantf/titan#1201](https://gith
 ## Banned weapons
 
 Some weapons crash the server or other players when their upgrades are stacked. On Machine Attacks maps
-they are taken away when a player gets their loadout, and the class's stock weapon is given instead, with
+they are taken away when a player gets their loadout or picks up a dropped robot weapon built on one, and the class's stock weapon is given instead, with
 a chat line that says why. In game, `!weaponbans` shows the list; titan.tf shows it on the
 [rules page](https://titan.tf/rules#machine-attacks-weapons).
 
@@ -31,7 +31,7 @@ plugin replaces it. The number is the TF2 item index: look it up in the server's
 
 ## Plugin
 
-`scripting/ma-weapon-bans.sp`, SourceMod 1.12, no extensions besides the stock TF2 and SDKTools ones.
+`scripting/ma-weapon-bans.sp`, SourceMod 1.12, no extensions besides the stock TF2, SDKTools and SDKHooks ones.
 
 - Loaded by titan's Machine Attacks map configs from `plugins/disabled/`, unloaded on every other map
   (`game/custom/mvm/map-cfg` in titantf/titan).
