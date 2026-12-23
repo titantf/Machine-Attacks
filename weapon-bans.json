@@ -29,7 +29,7 @@
 			"stock": { "id": 14, "classname": "tf_weapon_sniperrifle", "clip": -1, "ammo": 25 }
 		},
 		{
-			"id": 851,
+			"id": 30665,
 			"name": "Shooting Star",
 			"class": "Sniper",
 			"slot": "primary",

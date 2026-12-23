@@ -15,9 +15,11 @@ a chat line that says why. In game, `!weaponbans` shows the list; titan.tf shows
 | Hitman's Heatmaker (752) | Sniper | With max firing speed and extra bullets per shot, its Focus fires so many shots that everyone else on the server crashes ([Issue-Tracking#85](https://github.com/titantf/Issue-Tracking/issues/85)). |
 | Cow Mangler 5000 (441) | Soldier | Players used its upgrades to crash other players' games on purpose ([Issue-Tracking#41](https://github.com/titantf/Issue-Tracking/issues/41)). |
 | Machina (526) | Sniper | Banned on the old Machine Attacks servers together with the Heatmaker. No crash report is on file, so it stays banned until it is tested. |
+| Shooting Star (30665) | Sniper | It is a reskin of the Machina and can crash the server the same way on Machine Attacks maps ([titan#1674](https://github.com/titantf/titan/issues/1674)). |
 
-These three are every ban the Machine Attacks servers had (the old `blockweapons_ma` plugin, 2023), and this
-plugin replaces it. The number is the TF2 item index.
+The first three are every ban the Machine Attacks servers had (the old `blockweapons_ma` plugin, 2023), and this
+plugin replaces it. The number is the TF2 item index: look it up in the server's
+`tf/scripts/items/items_game.txt`, and add every reskin of the weapon too, each has its own index.
 
 ### Change the list
 

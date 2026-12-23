@@ -8,7 +8,7 @@
 #define MA_BAN_NAME_LEN 64
 #define MA_BAN_REASON_LEN 192
 
-int g_BanId[MA_BAN_COUNT] = {752, 441, 526, 851};
+int g_BanId[MA_BAN_COUNT] = {752, 441, 526, 30665};
 int g_BanSlot[MA_BAN_COUNT] = {0, 0, 0, 0};
 int g_BanStockId[MA_BAN_COUNT] = {14, 18, 14, 14};
 int g_BanStockClip[MA_BAN_COUNT] = {-1, 4, -1, -1};
