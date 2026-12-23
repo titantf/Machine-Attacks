@@ -27,6 +27,15 @@
 			"reason": "Banned on the old Machine Attacks servers together with the Heatmaker. No crash report is on file, so it stays banned until it is tested.",
 			"source": "https://github.com/titantf/titan/issues/1201",
 			"stock": { "id": 14, "classname": "tf_weapon_sniperrifle", "clip": -1, "ammo": 25 }
+		},
+		{
+			"id": 851,
+			"name": "Shooting Star",
+			"class": "Sniper",
+			"slot": "primary",
+			"reason": "It is a reskin of the Machina and can crash the server the same way on Machine Attacks maps.",
+			"source": "https://github.com/titantf/titan/issues/1674",
+			"stock": { "id": 14, "classname": "tf_weapon_sniperrifle", "clip": -1, "ammo": 25 }
 		}
 	]
 }
