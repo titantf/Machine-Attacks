@@ -26,17 +26,10 @@ build() { # source, more include dirs
 }
 build "$ROOT/scripting/ma-weapon-bans.sp"
 build "$ROOT/tests/bullet-limit-test.sp"
-# titan-mvm's side: titan's own files, or the ones it is about to get.
-MVM=/tmp/titan-mvm; mkdir -p $MVM
-if [[ -e $SCR/titan-mvm/bullets.sp ]]; then
-	cp "$SCR"/titan-mvm/{bullets,bullet-limit}.sp $MVM/
-	cmp $MVM/bullet-limit.sp "$ROOT/scripting/include/ma_bullet_limit.inc" || die "titan-mvm/bullet-limit.sp in titan is not the same as ma_bullet_limit.inc here"
-	echo "titan-mvm's files are from titan"
-else
-	cp "$ROOT/tests/titan-mvm/bullets.sp" $MVM/; cp "$ROOT/scripting/include/ma_bullet_limit.inc" $MVM/bullet-limit.sp
-	echo "titan-mvm's files are from tests/titan-mvm"
-fi
-build "$ROOT/tests/bullet-limit-titan.sp" $MVM
+# titan-mvm's side: titan's own files.
+MVM=$SCR/titan-mvm
+cmp "$MVM/bullet-limit.sp" "$ROOT/scripting/include/ma_bullet_limit.inc" || die "titan-mvm/bullet-limit.sp in titan is not the same as ma_bullet_limit.inc here"
+build "$ROOT/tests/bullet-limit-titan.sp" "$MVM"
 build "$TITAN/game/server/plugins/tf2attributes.sp"
 
 tf2_server
