@@ -194,9 +194,9 @@ public Action OnPlayerRunCmd(int client, int &buttons, int &impulse, float vel[3
 	if (g_bFire)
 	{
 		buttons = IN_ATTACK;
-		if (GetEntPropEnt(client, Prop_Send, "m_hActiveWeapon") == Gun())
+		if (g_iSlot < 2 && want > 0 && GetEntPropEnt(client, Prop_Send, "m_hActiveWeapon") == want)
 		{
-			SetEntProp(Gun(), Prop_Send, "m_iClip1", 6);
+			SetEntProp(want, Prop_Send, "m_iClip1", 6);
 		}
 	}
 	return Plugin_Changed;

@@ -23,6 +23,8 @@ native float TF2Attrib_GetValue(Address attribute);
 
 #define BULLETS_EVERY 0.25 // seconds between two looks: an upgrade bought with the gun in hand
 
+#define BULLETS_SLOTS 6 // weapon slots of a TF2 player
+
 enum
 {
 	Bullets_Count,  // "bullets per shot bonus"
@@ -192,8 +194,7 @@ static void Bullets_Check(int client)
 	changed = Bullets_Put(client, Bullets_Damage, total / limit) || changed;
 	if (changed)
 	{
-		TF2Attrib_ClearCache(client);
-		TF2Attrib_ClearCache(weapon);
+		Bullets_ClearCache(client);
 		Bullets_Tell(client, classname, total, limit);
 	}
 }
@@ -239,7 +240,21 @@ static void Bullets_Restore(int client)
 	}
 	if (changed)
 	{
-		TF2Attrib_ClearCache(client);
+		Bullets_ClearCache(client);
+	}
+}
+
+/** TF2 also remembers in each gun what the gun and its owner make together, so every gun has to work it out again. */
+static void Bullets_ClearCache(int client)
+{
+	TF2Attrib_ClearCache(client);
+	for (int slot = 0; slot < BULLETS_SLOTS; slot++)
+	{
+		int weapon = GetPlayerWeaponSlot(client, slot);
+		if (weapon > MaxClients && IsValidEntity(weapon))
+		{
+			TF2Attrib_ClearCache(weapon);
+		}
 	}
 }
 

@@ -85,11 +85,14 @@ is() { awk -v a="$1" -v b="$2" -v t="$3" 'BEGIN { exit !(a >= b * (1 - t) && a <
 
 say "without the plugin"
 shot normal
-send 'bl_attr gun 20'; sleep 1; shot open
+send 'bl_slot 1'; sleep 2; shot pistol
+send 'bl_slot 0'; send 'bl_attr gun 20'; sleep 2; shot open
 say "with the plugin"
 send 'sm plugins load disabled/ma-weapon-bans'
 wait_for 10 'bullet limit on: at most 3.0x' || die "the limit did not start"
 sleep 1; body gun; shot gun
+send 'bl_slot 1'; sleep 2; body second; shot second # another gun right after the limited one
+send 'bl_slot 0'; sleep 2
 send 'bl_slot 2'; sleep 2; body wrench
 send 'bl_slot 0'; sleep 2; body again; shot again
 send 'bl_attr body 20'; sleep 1; body robot; shot robot
@@ -110,14 +113,15 @@ for c in gun again robot; do
 done
 is "$(of scout 2)" 30 0.05 || die "scout: $(of scout 2) bullets"
 is "$(of none 2)" 10 0.05 && is "$(of none 3)" "$(of normal 3)" 0.05 || die "a normal gun changed"
+is "$(of second 2)" 1 0.05 && is "$(of second 3)" "$(of pistol 3)" 0.05 || die "the pistol changed: $(of pistol 2) and $(of pistol 3), then $(of second 2) and $(of second 3)"
 is "$(of small 2)" 20 0.05 || die "2x bullets changed"
 is "$(of unloaded 2)" 55 0.1 || die "the limit stays after unload"
-for c in wrench none small unloaded; do grep -q "BL body $c: bullets 1.000 damage 1.000" "$OUT/body.txt" || die "$c: something is left on the player"; done
+for c in second wrench none small unloaded; do grep -q "BL body $c: bullets 1.000 damage 1.000" "$OUT/body.txt" || die "$c: something is left on the player"; done
 
 say "PASSED"
 {
 	echo "**A gun fires at most 3x its bullets, with the same damage** (TF2 $(sed -n 's/^PatchVersion=//p' $TF/steam.inf | tr -d '\r'))"
 	echo; echo "| Shotgun | Bullets a shot | Damage a shot |"; echo "|---|---|---|"
-	for c in normal open gun robot scout small; do echo "| $c | $(of $c 2) | $(of $c 3) |"; done
+	for c in normal open gun robot scout small pistol second unloaded; do echo "| $c | $(of $c 2) | $(of $c 3) |"; done
 } >>"$GITHUB_STEP_SUMMARY"
 send quit
